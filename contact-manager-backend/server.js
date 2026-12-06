@@ -2,8 +2,8 @@ const express = require('express');
 const errorHandler = require('./middleware/errorHandler.js');
 const connectDb = require('./config/dbConnection.js');
 const cors = require('cors');
+require('dotenv').config({ path: `.env.${process.env.NODE_ENV || 'development'}` });
 const config = require('./config/config.js');
-require('dotenv').config(`.env.${process.env.NODE_ENV}`);
 
 const app = express();
 const port = config.port;
