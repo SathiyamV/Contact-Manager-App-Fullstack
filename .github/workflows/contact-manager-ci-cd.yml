@@ -1,0 +1,81 @@
+name: Contact Manager CI-CD
+
+on:
+  push:
+    branches:
+      - devops-interview-lab
+
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: contact-manager-backend
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run backend tests
+        run: npm test
+
+  build-and-publish:
+    needs: test
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Configure frontend for local lab
+        run: |
+          printf 'REACT_APP_API_URL=http://localhost:5000/api\nNODE_ENV=production\n' \
+            > contact-manager-frontend/.env.production
+
+      - name: Build Docker images
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+
+          docker build \
+            -t ghcr.io/$OWNER/contact-manager-backend:$GITHUB_SHA \
+            ./contact-manager-backend
+
+          docker build \
+            -t ghcr.io/$OWNER/contact-manager-frontend:$GITHUB_SHA \
+            ./contact-manager-frontend
+
+      - name: Login to GitHub Container Registry
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io \
+            -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish Docker images
+        if: github.event_name == 'push'
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+
+          docker push ghcr.io/$OWNER/contact-manager-backend:$GITHUB_SHA
+          docker push ghcr.io/$OWNER/contact-manager-frontend:$GITHUB_SHA
